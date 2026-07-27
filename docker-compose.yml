@@ -1,0 +1,65 @@
+services:
+  go-api:
+    build:
+      context: ./go-api
+      dockerfile: Dockerfile
+    container_name: matrix-go-api
+    ports:
+      - "${GO_API_PORT:-8080}:8080"
+    environment:
+      PORT: "8080"
+      JWT_SECRET: "${JWT_SECRET:-change-me-in-production-use-long-random-string}"
+      JWT_ISSUER: "${JWT_ISSUER:-matrix-pipeline}"
+      JWT_TTL_MINUTES: "${JWT_TTL_MINUTES:-60}"
+      NODE_API_URL: "${NODE_API_URL:-http://node-api:3000}"
+      AUTH_USERNAME: "${AUTH_USERNAME:-demo}"
+      AUTH_PASSWORD: "${AUTH_PASSWORD:-demo1234}"
+      NODE_HTTP_TIMEOUT_MS: "10000"
+    depends_on:
+      node-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 8s
+    restart: unless-stopped
+
+  node-api:
+    build:
+      context: ./node-api
+      dockerfile: Dockerfile
+    container_name: matrix-node-api
+    ports:
+      - "${NODE_API_PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      JWT_SECRET: "${JWT_SECRET:-change-me-in-production-use-long-random-string}"
+      JWT_ISSUER: "${JWT_ISSUER:-matrix-pipeline}"
+      STATS_EPSILON: "1e-9"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: matrix-frontend
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      go-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped

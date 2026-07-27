@@ -1,0 +1,30 @@
+# env / secrets
+.env
+.env.local
+*.pem
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Go
+go-api/bin/
+go-api/coverage.out
+go-api/coverage.html
+
+# Node
+node-api/node_modules/
+node-api/coverage/
+node-api/dist/
+npm-debug.log*
+yarn-error.log*
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Docker
+*.log
