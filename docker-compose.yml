@@ -4,8 +4,7 @@ services:
       context: ./go-api
       dockerfile: Dockerfile
     container_name: matrix-go-api
-    ports:
-      - "${GO_API_PORT:-8080}:8080"
+    # No host ports: only reachable inside Docker / via frontend /api proxy
     environment:
       PORT: "8080"
       JWT_SECRET: "${JWT_SECRET:-change-me-in-production-use-long-random-string}"
@@ -31,8 +30,6 @@ services:
       context: ./node-api
       dockerfile: Dockerfile
     container_name: matrix-node-api
-    ports:
-      - "${NODE_API_PORT:-3000}:3000"
     environment:
       PORT: "3000"
       JWT_SECRET: "${JWT_SECRET:-change-me-in-production-use-long-random-string}"
@@ -52,7 +49,7 @@ services:
       dockerfile: Dockerfile
     container_name: matrix-frontend
     ports:
-      - "${FRONTEND_PORT:-5173}:80"
+      - "${FRONTEND_PORT:-5183}:80"
     depends_on:
       go-api:
         condition: service_healthy

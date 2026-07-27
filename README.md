@@ -96,8 +96,8 @@ Respuesta:
 
 ### Health
 
-- `GET http://localhost:8080/health`
-- `GET http://localhost:13000/health`
+- Interno (Compose): `go-api:8080/health`, `node-api:3000/health`
+- Público: solo el frontend (NPM / puerto host)
 
 ## Cómo correr
 
@@ -108,11 +108,11 @@ docker compose up --build -d
 
 Servicios:
 
-| Servicio | URL |
-|----------|-----|
-| Frontend | http://localhost:5173 |
-| Go API | http://localhost:8080 |
-| Node API | http://localhost:13000 (host) → 3000 (container) |
+| Servicio | Acceso |
+|----------|--------|
+| Frontend | http://localhost:5183 (único puerto público) |
+| Go API | solo red Docker → vía frontend `/api` |
+| Node API | solo red Docker → llamada desde Go |
 
 Credenciales demo: `demo` / `demo1234` (cambiar en `.env` antes de exponer el VPS).
 
@@ -124,21 +124,21 @@ npm install
 npm run dev
 ```
 
-Vite queda en `http://localhost:5173` y proxea `/api` a Go (`:8080`). Con Compose, el mismo puerto sirve el build de producción vía nginx.
+Vite queda en `http://localhost:5173` y proxea `/api` a Go (`:8080`). Con Compose, el frontend en `:5183` sirve el build y proxea `/api`.
 
 Rutas del frontend:
 
 - `/login` — autenticación JWT
 - `/` — pipeline QR (protegida; redirige a login si no hay sesión)
 
-Ejemplo rápido con curl:
+Ejemplo rápido con curl (vía frontend / proxy):
 
 ```bash
-TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/token \
+TOKEN=$(curl -s -X POST http://localhost:5183/api/v1/auth/token \
   -H "Content-Type: application/json" \
   -d '{"username":"demo","password":"demo1234"}' | jq -r .access_token)
 
-curl -s -X POST http://localhost:8080/api/v1/matrix/qr \
+curl -s -X POST http://localhost:5183/api/v1/matrix/qr \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"matrix":[[1,2],[3,4],[5,6]]}' | jq
@@ -157,19 +157,43 @@ cd go-api && go test ./...
 
 CI en `.github/workflows/ci.yml`: tests de ambas APIs + `docker compose build`.
 
-## Deploy en VPS
+## Deploy en VPS (Nginx Proxy Manager)
 
-Requisitos: Docker + Docker Compose, puertos libres (o reverse proxy).
+En el VPS (puertos libres respecto a tus otros hosts: 5182, 8080, 8081):
 
 ```bash
-git clone <repo> && cd <repo>
+cd /home/proyectos/Reto_Tecnico_Q_R
+git pull
 cp .env.example .env
-# editar JWT_SECRET, AUTH_PASSWORD, puertos si hace falta
+# editar JWT_SECRET y AUTH_PASSWORD
+nano .env
 docker compose up --build -d
 docker compose ps
 ```
 
-Con nginx/Caddy en el host, apuntá el dominio al frontend (`5173` o mapeá `80:80` en el servicio frontend). Las APIs pueden quedar solo en red interna de Compose; el frontend ya proxea `/api` hacia Go.
+`.env` recomendado:
+
+```env
+FRONTEND_PORT=5183
+JWT_SECRET=pon-un-secreto-largo-y-aleatorio
+AUTH_PASSWORD=clave-fuerte
+```
+
+En [Nginx Proxy Manager](http://167.86.107.175:81/nginx/proxy) → **Add Proxy Host**:
+
+| Campo | Valor |
+|-------|--------|
+| Domain Names | `matrix.initdev.online` (o el subdominio que crees) |
+| Scheme | `http` |
+| Forward Hostname / IP | `167.86.107.175` |
+| Forward Port | `5183` |
+| Websockets Support | opcional |
+| SSL | Request new Let's Encrypt certificate |
+| Force SSL | sí |
+
+DNS: crea un registro **A** `matrix.initdev.online` → `167.86.107.175`.
+
+Solo necesitas **un** Proxy Host (el frontend). Go y Node no se publican: el nginx del frontend ya reenvía `/api` a Go, y Go habla con Node por la red Docker.
 
 Checklist post-deploy:
 
